@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOOMBERG TERMINAL</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --green: #b5f542;
+    --blue: #42d9f5;
+    --amber: #f5a742;
+    --red: #f54242;
+    --purple: #c084fc;
+    --bg: #080c0a;
+    --panel: #0d1410;
+    --border: #1a2e1a;
+    --border2: #1e3a1e;
+    --text: #c8d8c0;
+    --muted: #4a6a4a;
+    --dim: #2a3a2a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    font-size: 11px;
+    cursor: crosshair;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px);
+    pointer-events: none; z-index: 9999;
+  }
+
+  /* TOP BAR */
+  .topbar {
+    height: 40px; background: #060a07;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center;
+    padding: 0 12px; gap: 10px;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif; font-weight: 800; font-size: 13px;
+    color: var(--green); letter-spacing: 0.15em; line-height: 1.1;
+    white-space: nowrap; text-shadow: 0 0 12px rgba(181,245,66,0.4);
+  }
+  .live-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--green); box-shadow: 0 0 6px var(--green);
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:0.4;transform:scale(0.8);} }
+  .nse-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--panel); border: 1px solid var(--border2);
+    border-radius: 3px; padding: 3px 8px; font-size: 9px; font-weight: 600;
+  }
+  .index-pill {
+    display: flex; align-items: center; gap: 8px;
+    background: #0a1a2a; border: 1px solid #1a3a5a;
+    border-radius: 3px; padding: 3px 10px; font-size: 10px;
+  }
+  .index-pill .label { color: #4a8ab5; font-weight: 600; font-size: 9px; }
+  .index-pill .val { color: #e0f0ff; font-weight: 700; }
+  .index-pill .chg { color: var(--green); font-size: 9px; }
+  .nifty-deriv { background: #1a0a00; border-color: #4a2a00; }
+  .nifty-deriv .label { color: var(--amber); font-size: 8px; }
+  .spacer { flex: 1; }
+  .clock { font-size: 11px; color: var(--muted); display: flex; gap: 12px; align-items: center; }
+  .clock span { color: var(--text); }
+  .btn-backtest {
+    background: linear-gradient(135deg,#1a0a2e,#2a1050);
+    border: 1px solid var(--purple); color: var(--purple);
+    padding: 4px 12px; border-radius: 3px; font-family: inherit;
+    font-size: 9px; font-weight: 700; letter-spacing: 0.1em; cursor: pointer;
+  }
+  .btn-india {
+    background: linear-gradient(135deg,#1a2a00,#2a4a00);
+    border: 1px solid var(--green); color: var(--green);
+    padding: 4px 10px; border-radius: 3px; font-family: inherit;
+    font-size: 9px; font-weight: 700; cursor: pointer;
+  }
+
+  /* TICKER */
+  .ticker-tape {
+    height: 28px; background: #060a07;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden; display: flex; align-items: center;
+  }
+  .ticker-inner { display: flex; animation: scrollTicker 30s linear infinite; white-space: nowrap; }
+  @keyframes scrollTicker { 0%{transform:translateX(0);} 100%{transform:translateX(-50%);} }
+  .ticker-item { display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-right: 1px solid var(--border); }
+  .ticker-name { color: #7a9a7a; font-size: 9px; font-weight: 600; }
+  .ticker-price { color: var(--text); font-size: 10px; font-weight: 500; }
+  .ticker-chg.up { color: var(--green); font-size: 9px; }
+  .ticker-chg.dn { color: var(--red); font-size: 9px; }
+
+  /* LAYOUT
+     Row 1 (tall): [Chart wide] [Market Overview] [Order Book]
+     Row 2 (short): [News] [Geo] [Strategies] [Heatmap+Order]
+  */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 240px 220px;
+    grid-template-rows: 260px 1fr;
+    gap: 1px;
+    background: var(--border);
+    height: calc(100vh - 68px);
+  }
+
+  .panel {
+    background: var(--panel);
+    display: flex; flex-direction: column;
+    overflow: hidden; position: relative;
+  }
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 10px; border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.3); flex-shrink: 0;
+  }
+  .panel-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: #8aaa8a; }
+  .live-badge {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 8px; color: var(--red); font-weight: 700; letter-spacing: 0.08em;
+  }
+  .live-badge::before {
+    content:''; width:5px;height:5px;border-radius:50%;
+    background:var(--red);box-shadow:0 0 5px var(--red);animation:pulse 1s infinite;
+  }
+  .panel-body { padding: 10px; flex: 1; overflow: hidden; }
+
+  /* CHART (col 1, row 1) */
+  .chart-panel { grid-column:1; grid-row:1; }
+  .chart-controls {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 10px; border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.2); flex-shrink: 0; flex-wrap: nowrap; overflow-x: auto;
+  }
+  .chart-label { font-size: 10px; font-weight: 700; color: var(--text); margin-right: 4px; white-space:nowrap; }
+  .tf-btn {
+    padding: 2px 7px; font-family: inherit; font-size: 9px;
+    background: transparent; border: 1px solid var(--border2); color: var(--muted);
+    cursor: pointer; border-radius: 2px; transition: all 0.15s; white-space: nowrap; flex-shrink:0;
+  }
+  .tf-btn.active { background: var(--green); color: #000; border-color: var(--green); font-weight: 700; }
+  .tf-btn:hover:not(.active) { border-color: var(--muted); color: var(--text); }
+  .divider-v { width:1px;height:14px;background:var(--border2);margin:0 3px;flex-shrink:0; }
+
+  /* TradingView */
+  .tv-wrapper { flex: 1; position: relative; overflow: hidden; }
+  .tv-wrapper iframe { width:100%;height:100%;border:none;display:block;background:var(--bg); }
+  .tv-fallback { position:absolute;inset:0;display:none;flex-direction:column; }
+  .tv-fallback.visible { display:flex; }
+  .chart-area { flex:1;position:relative;overflow:hidden; }
+  canvas#chartCanvas { width:100%;height:100%;display:block; }
+  .chart-price-label {
+    position:absolute;right:8px;top:50%;transform:translateY(-50%);
+    font-size:10px;color:var(--green);
+    background:rgba(181,245,66,0.1);border:1px solid rgba(181,245,66,0.3);
+    padding:2px 5px;border-radius:2px;
+  }
+
+  /* MARKET OVERVIEW (col 2, row 1) */
+  .market-overview-panel { grid-column:2; grid-row:1; }
+  .index-block { margin-bottom: 10px; }
+  .index-label { font-size:9px;color:var(--muted);letter-spacing:0.1em;margin-bottom:2px; }
+  .index-value { font-size:18px;font-weight:700;color:#e8f8e0;letter-spacing:-0.02em;font-variant-numeric:tabular-nums; }
+  .index-change { font-size:9px;color:var(--green);margin-top:1px; }
+  .index-change.dn { color:var(--red); }
+  .fii-dii { display:flex;justify-content:space-between;margin-top:6px;gap:8px; }
+  .fii-bar { flex:1; }
+  .fii-label { font-size:8px;color:var(--muted);margin-bottom:3px; }
+  .bar-track { height:3px;background:var(--dim);border-radius:2px;margin-top:4px; }
+  .bar-fill { height:3px;border-radius:2px;background:var(--red); }
+  .gainers-label {
+    font-size:8px;color:var(--muted);letter-spacing:0.1em;
+    margin-top:8px;margin-bottom:4px;
+    border-top:1px solid var(--border);padding-top:6px;
+  }
+  .gainer-row { display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.03); }
+  .gainer-name { font-size:9px;color:var(--text);font-weight:600; }
+  .gainer-pct { font-size:9px;color:var(--green); }
+  .gainer-pct.dn { color:var(--red); }
+
+  /* ORDER BOOK (col 3, row 1) */
+  .order-book-panel { grid-column:3; grid-row:1; }
+  .ob-header-row {
+    display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;
+    padding:4px 10px;font-size:8px;color:var(--muted);letter-spacing:0.08em;
+    border-bottom:1px solid var(--border);flex-shrink:0;
+  }
+  .ob-row {
+    display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;
+    padding:3px 10px;font-size:9px;border-bottom:1px solid rgba(255,255,255,0.02);
+    position:relative;
+  }
+  .ob-row .ask { color:var(--red);font-weight:600;font-variant-numeric:tabular-nums; }
+  .ob-row .bid { color:var(--green);font-weight:600;font-variant-numeric:tabular-nums; }
+  .ob-row .qty { color:var(--muted);font-variant-numeric:tabular-nums; }
+  .ob-depth-bar { position:absolute;right:0;top:0;height:100%;background:rgba(245,66,66,0.06);pointer-events:none; }
+  .ob-depth-bar.bid-bar { background:rgba(181,245,66,0.06); }
+  .ob-spread {
+    padding:4px 10px;display:flex;gap:8px;font-size:9px;
+    border-bottom:1px solid var(--border);border-top:1px solid var(--border);
+    background:rgba(0,0,0,0.3);flex-shrink:0;
+  }
+  .ob-ltp { color:var(--green);font-weight:700; }
+  .ob-spread-val { color:var(--muted); }
+  .ob-vol { color:var(--blue); }
+
+  /* BOTTOM ROW spans all 3 cols */
+  .bottom-row {
+    grid-column: 1 / -1; grid-row: 2;
+    display: grid;
+    grid-template-columns: 210px 1fr 270px 200px;
+    gap: 1px; background: var(--border);
+  }
+
+  /* NEWS */
+  .news-item { padding:7px 10px;border-bottom:1px solid rgba(255,255,255,0.03);cursor:pointer; }
+  .news-meta { display:flex;align-items:center;gap:5px;margin-bottom:3px;flex-wrap:wrap; }
+  .news-time { font-size:8px;color:var(--muted); }
+  .news-source { font-size:7px;font-weight:700;padding:1px 5px;border-radius:2px;background:#1a2a1a;border:1px solid var(--border2);color:#7aaa7a; }
+  .news-tag { font-size:7px;font-weight:700;padding:1px 5px;border-radius:2px; }
+  .tag-bull { background:rgba(181,245,66,0.1);border:1px solid rgba(181,245,66,0.3);color:var(--green); }
+  .tag-bear { background:rgba(245,66,66,0.1);border:1px solid rgba(245,66,66,0.3);color:var(--red); }
+  .tag-neutral { background:rgba(245,167,66,0.1);border:1px solid rgba(245,167,66,0.3);color:var(--amber); }
+  .news-text { font-size:9px;color:var(--text);line-height:1.5; }
+  .news-ticker-tag { display:inline-block;margin-top:3px;font-size:7px;padding:1px 5px;background:var(--dim);border:1px solid var(--border2);color:var(--muted);border-radius:2px; }
+
+  /* GEO */
+  .geo-map { flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at center,#0a1a2a 0%,#050a10 100%); }
+  canvas#geoCanvas { width:100%;height:100%;display:block; }
+  .geo-legend { position:absolute;bottom:8px;left:8px;display:flex;flex-direction:column;gap:3px; }
+  .legend-item { display:flex;align-items:center;gap:5px;font-size:7px;color:var(--muted); }
+  .legend-dot { width:6px;height:6px;border-radius:50%; }
+  .alert-badge { display:flex;align-items:center;gap:4px;font-size:8px;color:var(--amber);font-weight:700;letter-spacing:0.08em; }
+  .alert-badge::before { content:'!';font-size:9px;animation:pulse 1.5s infinite; }
+
+  /* STRATEGIES */
+  .strategy-count { font-size:8px;color:var(--green);font-weight:700;background:rgba(181,245,66,0.1);border:1px solid rgba(181,245,66,0.2);padding:2px 7px;border-radius:2px; }
+  .strategy-card { margin:6px 8px;border:1px solid var(--border2);border-radius:3px;overflow:hidden; }
+  .strategy-header { display:flex;align-items:center;justify-content:space-between;padding:5px 10px;background:rgba(0,0,0,0.3);border-bottom:1px solid var(--border); }
+  .strategy-name { font-size:10px;font-weight:700;color:var(--text); }
+  .strat-action { font-size:8px;font-weight:800;padding:2px 8px;border-radius:2px;letter-spacing:0.08em; }
+  .strat-sell { background:rgba(245,66,66,0.15);color:var(--red);border:1px solid rgba(245,66,66,0.3); }
+  .strat-buy { background:rgba(181,245,66,0.15);color:var(--green);border:1px solid rgba(181,245,66,0.3); }
+  .strategy-body { padding:7px 10px; }
+  .strat-ticker { font-size:10px;font-weight:700;color:var(--blue);margin-bottom:5px; }
+  .strat-rsi { font-size:8px;color:var(--muted);float:right;margin-top:1px; }
+  .strat-prices { display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px; }
+  .strat-price-label { font-size:7px;color:var(--muted);margin-bottom:2px; }
+  .strat-price-val { font-size:9px;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums; }
+  .win-row { display:flex;justify-content:space-between;align-items:center;margin-bottom:3px; }
+  .win-label { font-size:8px;color:var(--muted); }
+  .win-pct { font-size:9px;font-weight:700;color:var(--amber); }
+  .exp-ret { font-size:9px;color:var(--green);font-weight:700; }
+  .win-bar-track { height:3px;background:var(--dim);border-radius:2px;margin-bottom:5px; }
+  .win-bar-fill { height:3px;border-radius:2px;background:linear-gradient(90deg,var(--amber),var(--green)); }
+  .strat-conditions { display:flex;gap:5px;flex-wrap:wrap;font-size:7px;color:#4a6a4a;border-top:1px solid var(--border);padding-top:5px; }
+  .strat-cond::before { content:'✓';color:var(--green);margin-right:2px; }
+
+  /* HEATMAP */
+  .heatmap-grid { display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:5px;flex:1; }
+  .heat-cell {
+    padding:5px 3px;border-radius:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    cursor:pointer;transition:filter 0.15s;position:relative;overflow:hidden;min-height:34px;
+  }
+  .heat-cell:hover{filter:brightness(1.3);}
+  .heat-cell::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,0.06),transparent);pointer-events:none;}
+  .heat-name{font-size:7px;font-weight:700;letter-spacing:0.04em;margin-bottom:1px;}
+  .heat-pct{font-size:9px;font-weight:700;}
+  .up3{background:#0a2a0a;}.up2{background:#091f09;}.up1{background:#071507;}
+  .dn1{background:#2a0a0a;}.dn2{background:#1f0909;}.dn3{background:#150707;}
+  .up3 .heat-name,.up3 .heat-pct{color:#8aff8a;}
+  .up2 .heat-name,.up2 .heat-pct{color:#6af06a;}
+  .up1 .heat-name,.up1 .heat-pct{color:#4aca4a;}
+  .dn1 .heat-name,.dn1 .heat-pct{color:#ff7a7a;}
+  .dn2 .heat-name,.dn2 .heat-pct{color:#ff5a5a;}
+  .dn3 .heat-name,.dn3 .heat-pct{color:#f54242;}
+
+  /* ORDER FORM MINI */
+  .kite-connect{background:var(--green);color:#000;border:none;padding:3px 8px;font-family:inherit;font-size:8px;font-weight:800;border-radius:2px;cursor:pointer;letter-spacing:0.08em;}
+  .buy-sell-row{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+  .btn-buy{background:#0a3a1a;border:1px solid var(--green);color:var(--green);padding:6px;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;border-radius:3px;letter-spacing:0.1em;transition:all 0.15s;}
+  .btn-buy:hover{background:var(--green);color:#000;}
+  .btn-sell{background:#3a0a0a;border:1px solid var(--red);color:var(--red);padding:6px;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;border-radius:3px;letter-spacing:0.1em;transition:all 0.15s;}
+  .btn-sell:hover{background:var(--red);color:#fff;}
+  .form-label{font-size:8px;color:var(--muted);letter-spacing:0.1em;margin-bottom:2px;}
+  .form-select,.form-input{width:100%;background:var(--dim);border:1px solid var(--border2);color:var(--text);padding:4px 8px;font-family:inherit;font-size:9px;border-radius:2px;outline:none;appearance:none;}
+  .form-select:focus,.form-input:focus{border-color:var(--green);}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+  .btn-place{background:linear-gradient(135deg,var(--green),#8fd400);color:#000;border:none;padding:7px;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;border-radius:3px;letter-spacing:0.1em;box-shadow:0 0 15px rgba(181,245,66,0.3);transition:all 0.15s;margin-top:2px;}
+  .btn-place:hover{box-shadow:0 0 25px rgba(181,245,66,0.5);}
+
+  ::-webkit-scrollbar{width:3px;height:3px;}
+  ::-webkit-scrollbar-track{background:var(--bg);}
+  ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">BOOMBERG<br>TERMINAL</div>
+  <div class="nse-badge">
+    <div class="live-dot"></div>
+    <div>
+      <div style="font-size:7px;color:#4a8a4a;letter-spacing:0.1em;">NSE</div>
+      <div style="font-size:8px;color:#c8d8c0;font-weight:700;">LIVE</div>
+    </div>
+  </div>
+  <div class="index-pill nifty-deriv">
+    <div><div class="label">NIFTY 50 DERIVATIVES</div>
+    <div style="display:flex;gap:10px;align-items:baseline;"><span class="val">23,026.80</span><span class="chg">▲2.28%</span></div></div>
+  </div>
+  <div class="index-pill">
+    <div><div class="label">SENSEX</div>
+    <div style="display:flex;gap:10px;align-items:baseline;"><span class="val">74,372.32</span><span class="chg">▲2.31%</span></div></div>
+  </div>
+  <div class="index-pill">
+    <div><div class="label">BANK NIFTY</div>
+    <div style="display:flex;gap:10px;align-items:baseline;"><span class="val">52,854.45</span><span class="chg">▲2.75%</span></div></div>
+  </div>
+  <div class="index-pill">
+    <div><div class="label">NIFTY IT</div>
+    <div style="display:flex;gap:10px;align-items:baseline;"><span class="val">29,890.45</span><span class="chg">▲2.55%</span></div></div>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn-backtest">BACKTEST</button>
+  <button class="btn-india">INDIA</button>
+  <div class="clock"><span id="clock-time">--:--:--</span><span>29 Mar 2026</span></div>
+</div>
+
+<!-- TICKER -->
+<div class="ticker-tape"><div class="ticker-inner" id="tickerInner"></div></div>
+
+<!-- MAIN GRID -->
+<div class="main-grid">
+
+  <!-- CHART — col 1, row 1 -->
+  <div class="panel chart-panel">
+    <div class="panel-header">
+      <div class="panel-title">TECHNICAL ANALYSIS</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <div style="font-size:8px;color:var(--muted);">EMA20 &nbsp; EMA50 &nbsp; VOL</div>
+        <div class="live-badge">LIVE</div>
+      </div>
+    </div>
+    <div class="chart-controls">
+      <div class="chart-label">NIFTY 50</div>
+      <button class="tf-btn active" onclick="switchTV(this,'NSE:NIFTY50','1')">1m</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:NIFTY50','5')">5m</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:NIFTY50','15')">15m</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:NIFTY50','60')">1H</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:NIFTY50','240')">4H</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:NIFTY50','D')">1D</button>
+      <div class="divider-v"></div>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:BANKNIFTY','D')">BANK NIFTY</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:RELIANCE','D')">RELIANCE</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:HDFCBANK','D')">HDFCBANK</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:INFY','D')">INFY</button>
+      <button class="tf-btn" onclick="switchTV(this,'NSE:TCS','D')">TCS</button>
+    </div>
+    <div class="tv-wrapper">
+      <iframe id="tvFrame"
+        src="https://www.tradingview.com/widgetembed/?frameElementId=tvFrame&symbol=NSE%3ANIFTY50&interval=1&hidesidetoolbar=1&hidetoptoolbar=0&saveimage=0&toolbarbg=0d1410&studies=MASimple%40tv-basicstudies%2CMASimple%40tv-basicstudies&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&showpopupbutton=0&allow_symbol_change=0&calendar=0&hotlist=0&news=0&hideideas=1&widgetbar_width=0&linewidth=2"
+        allowtransparency="true" scrolling="no" allowfullscreen="" frameborder="0">
+      </iframe>
+      <div class="tv-fallback" id="tvFallback">
+        <div class="chart-area">
+          <canvas id="chartCanvas"></canvas>
+          <div class="chart-price-label" id="currentPrice">23026.60</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MARKET OVERVIEW — col 2, row 1 -->
+  <div class="panel market-overview-panel">
+    <div class="panel-header">
+      <div class="panel-title">MARKET OVERVIEW</div>
+      <div class="live-badge">LIVE</div>
+    </div>
+    <div class="panel-body" style="overflow-y:auto;">
+      <div class="index-block">
+        <div class="index-label">NIFTY 50</div>
+        <div class="index-value" id="mo-nifty">23,026.80</div>
+        <div class="index-change" id="mo-nifty-chg">▲ 525.01 (+2.28%)</div>
+      </div>
+      <div class="index-block">
+        <div class="index-label">SENSEX</div>
+        <div class="index-value">74,372.32</div>
+        <div class="index-change">▲ 1718.00 (+2.31%)</div>
+      </div>
+      <div class="index-block">
+        <div class="index-label">BANK NIFTY</div>
+        <div class="index-value">52,854.45</div>
+        <div class="index-change">▲ 1453.50 (+2.75%)</div>
+      </div>
+      <div class="fii-dii">
+        <div class="fii-bar"><div class="fii-label">FII: -844 Cr</div><div class="bar-track"><div class="bar-fill" style="width:65%"></div></div></div>
+        <div class="fii-bar"><div class="fii-label">DII: -984 Cr</div><div class="bar-track"><div class="bar-fill" style="width:75%"></div></div></div>
+      </div>
+      <div class="gainers-label">TOP GAINERS</div>
+      <div class="gainer-row"><span class="gainer-name">HINDUNILVR</span><span class="gainer-pct">+9.30%</span></div>
+      <div class="gainer-row"><span class="gainer-name">KOTAKBANK</span><span class="gainer-pct">+3.60%</span></div>
+      <div class="gainer-row"><span class="gainer-name">LT</span><span class="gainer-pct">+5.70%</span></div>
+      <div class="gainers-label">TOP LOSERS</div>
+      <div class="gainer-row"><span class="gainer-name">DRREDDY</span><span class="gainer-pct dn">-0.20%</span></div>
+      <div class="gainer-row"><span class="gainer-name">TATAMOTORS</span><span class="gainer-pct dn">-1.30%</span></div>
+    </div>
+  </div>
+
+  <!-- ORDER BOOK — col 3, row 1 -->
+  <div class="panel order-book-panel">
+    <div class="panel-header">
+      <div class="panel-title">ORDER BOOK</div>
+      <div style="font-size:8px;color:var(--blue);font-weight:700;background:rgba(66,217,245,0.08);border:1px solid rgba(66,217,245,0.2);padding:2px 7px;border-radius:2px;">NIFTY 50</div>
+    </div>
+    <div class="ob-header-row"><div>ORDERS</div><div>QTY</div><div>ASK PRICE</div></div>
+    <div id="askRows"></div>
+    <div class="ob-spread">
+      <span class="ob-ltp">LTP: <span id="ltp">23468.08</span></span>
+      <span class="ob-spread-val">Spread: 0.37</span>
+      <span class="ob-vol">Vol: 2.63 Cr</span>
+    </div>
+    <div class="ob-header-row"><div>BID PRICE</div><div>QTY</div><div>ORDERS</div></div>
+    <div id="bidRows"></div>
+  </div>
+
+  <!-- BOTTOM ROW — spans all cols -->
+  <div class="bottom-row">
+
+    <!-- NEWS -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">LIVE NEWS FEED</div>
+        <div class="live-badge">LIVE</div>
+      </div>
+      <div style="flex:1;overflow-y:auto;">
+        <div class="news-item">
+          <div class="news-meta"><span class="news-time">4h ago</span><span class="news-source">Mint Markets</span><span class="news-tag tag-bull">BULL</span></div>
+          <div class="news-text">Market recovery ahead? Emkay lists HDFC Bank, L&T, IndiGo among 7 beaten-down stocks to buy to play rebound</div>
+          <span class="news-ticker-tag">HDFCBANK</span>
+        </div>
+        <div class="news-item">
+          <div class="news-meta"><span class="news-time">17h ago</span><span class="news-source">ET Markets</span><span class="news-tag tag-bull">BULL</span></div>
+          <div class="news-text">Vijay Kedia calls for open market buybacks after bloodbath; retail investors quietly held market together</div>
+        </div>
+        <div class="news-item">
+          <div class="news-meta"><span class="news-time">17h ago</span><span class="news-source">Mint Markets</span><span class="news-tag tag-neutral">NEUTRAL</span></div>
+          <div class="news-text">ONGC needs more than higher crude oil prices to unlock true shareholder value</div>
+          <span class="news-ticker-tag">ONGC</span>
+        </div>
+        <div class="news-item">
+          <div class="news-meta"><span class="news-time">2h ago</span><span class="news-source">Bloomberg</span><span class="news-tag tag-bear">BEAR</span></div>
+          <div class="news-text">RBI signals caution; rate cut timeline pushed to Q3 as food prices remain elevated</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GEO -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">GEOPOLITICAL INTELLIGENCE</div>
+        <div class="alert-badge">ALERT</div>
+      </div>
+      <div class="geo-map">
+        <canvas id="geoCanvas"></canvas>
+        <div class="geo-legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#f54242;box-shadow:0 0 4px #f54242;"></div>Active Conflict</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--amber);box-shadow:0 0 4px var(--amber);"></div>Tensions</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--blue);box-shadow:0 0 4px var(--blue);"></div>Economic</div>
+          <div class="legend-item"><div class="legend-dot" style="background:var(--green);box-shadow:0 0 4px var(--green);"></div>Home Market</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STRATEGIES -->
+    <div class="panel" style="overflow-y:auto;">
+      <div class="panel-header">
+        <div class="panel-title">STRATEGIES</div>
+        <div class="strategy-count">6 ACTIVE</div>
+      </div>
+      <div class="strategy-card">
+        <div class="strategy-header">
+          <span class="strategy-name">EMA Crossover</span>
+          <span class="strat-action strat-sell">SELL</span>
+        </div>
+        <div class="strategy-body">
+          <div style="display:flex;justify-content:space-between;"><div class="strat-ticker">HDFCBANK</div><div class="strat-rsi">RSI: 44.9</div></div>
+          <div class="strat-prices">
+            <div><div class="strat-price-label">ENTRY</div><div class="strat-price-val">₹769.35</div></div>
+            <div><div class="strat-price-label">TARGET</div><div class="strat-price-val">₹755.36</div></div>
+            <div><div class="strat-price-label">STOP LOSS</div><div class="strat-price-val" style="color:var(--red);">₹777.12</div></div>
+            <div><div class="strat-price-label">R:W</div><div class="strat-price-val">1:1.8</div></div>
+          </div>
+          <div class="win-row"><span class="win-label">WIN PROB</span><span class="win-pct">54%</span><span class="exp-ret">+0.52%</span></div>
+          <div class="win-bar-track"><div class="win-bar-fill" style="width:54%"></div></div>
+          <div class="strat-conditions"><span class="strat-cond">EMA9 > EMA21</span><span class="strat-cond">ADX > 25</span><span class="strat-cond">Vol > 20d avg</span></div>
+        </div>
+      </div>
+      <div class="strategy-card" style="border-color:rgba(192,132,252,0.2);">
+        <div class="strategy-header" style="border-color:rgba(192,132,252,0.1);">
+          <span class="strategy-name">Bollinger Squeeze</span>
+          <span class="strat-action strat-sell">SELL</span>
+        </div>
+        <div class="strategy-body">
+          <div style="display:flex;justify-content:space-between;"><div class="strat-ticker" style="color:var(--purple);">TECHM</div><div class="strat-rsi">RSI: 56.1</div></div>
+          <div class="strat-prices">
+            <div><div class="strat-price-label">ENTRY</div><div class="strat-price-val">₹1,345.90</div></div>
+            <div><div class="strat-price-label">TARGET</div><div class="strat-price-val">₹1,267.76</div></div>
+            <div><div class="strat-price-label">STOP LOSS</div><div class="strat-price-val" style="color:var(--red);">₹1,377.16</div></div>
+            <div><div class="strat-price-label">R:W</div><div class="strat-price-val">1:2.5</div></div>
+          </div>
+          <div class="win-row"><span class="win-label">WIN PROB</span><span class="win-pct">56%</span><span class="exp-ret">+2.23%</span></div>
+          <div class="win-bar-track"><div class="win-bar-fill" style="width:56%;background:linear-gradient(90deg,var(--purple),var(--blue));"></div></div>
+          <div class="strat-conditions"><span class="strat-cond">BB Width &lt; 6M low</span><span class="strat-cond">Breakout above band</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HEATMAP + MINI ORDER FORM -->
+    <div class="panel" style="display:flex;flex-direction:column;">
+      <div class="panel-header">
+        <div class="panel-title">SECTOR HEATMAP</div>
+        <div class="live-badge">LIVE</div>
+      </div>
+      <div class="heatmap-grid">
+        <div class="heat-cell up3"><div class="heat-name">HDFCBANK</div><div class="heat-pct">+3.4%</div></div>
+        <div class="heat-cell up2"><div class="heat-name">ICICIBANK</div><div class="heat-pct">+2.2%</div></div>
+        <div class="heat-cell up3"><div class="heat-name">KOTAKBANK</div><div class="heat-pct">+3.6%</div></div>
+        <div class="heat-cell up1"><div class="heat-name">SBIN</div><div class="heat-pct">+1.1%</div></div>
+        <div class="heat-cell dn1"><div class="heat-name">AXISBANK</div><div class="heat-pct">-0.6%</div></div>
+        <div class="heat-cell up1"><div class="heat-name">RELIANCE</div><div class="heat-pct">+0.5%</div></div>
+        <div class="heat-cell up2"><div class="heat-name">TCS</div><div class="heat-pct">+1.6%</div></div>
+        <div class="heat-cell up3"><div class="heat-name">INFY</div><div class="heat-pct">+3.1%</div></div>
+        <div class="heat-cell dn2"><div class="heat-name">TATAMOTORS</div><div class="heat-pct">-1.3%</div></div>
+        <div class="heat-cell up3"><div class="heat-name">LT</div><div class="heat-pct">+5.7%</div></div>
+        <div class="heat-cell dn1"><div class="heat-name">DRREDDY</div><div class="heat-pct">-0.2%</div></div>
+        <div class="heat-cell up1"><div class="heat-name">WIPRO</div><div class="heat-pct">+0.9%</div></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding:6px;background:rgba(0,0,0,0.2);flex-shrink:0;">
+        <div style="font-size:8px;color:var(--muted);letter-spacing:0.1em;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;">
+          ZERODHA KITE <button class="kite-connect">CONNECT</button>
+        </div>
+        <div class="buy-sell-row" style="margin-bottom:5px;">
+          <button class="btn-buy">BUY</button>
+          <button class="btn-sell">SELL</button>
+        </div>
+        <select class="form-select" style="margin-bottom:4px;">
+          <option>RELIANCE — ₹1,415.10</option>
+          <option>HDFCBANK — ₹1,678.90</option>
+          <option>INFY — ₹1,534.20</option>
+        </select>
+        <div class="form-row" style="margin-bottom:4px;">
+          <div><div class="form-label">QTY</div><input class="form-input" type="number" value="100"></div>
+          <div><div class="form-label">TYPE</div><select class="form-select"><option>MARKET</option><option>LIMIT</option></select></div>
+        </div>
+        <button class="btn-place">PLACE BUY ORDER</button>
+      </div>
+    </div>
+
+  </div><!-- /bottom-row -->
+</div><!-- /main-grid -->
+
+<script>
+// CLOCK
+function updateClock(){const n=new Date();document.getElementById('clock-time').textContent=[n.getHours(),n.getMinutes(),n.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':');}
+setInterval(updateClock,1000);updateClock();
+
+// TICKER
+const tickerData=[
+  {n:'RELIANCE',p:'₹1,415.10',c:'+0.50%',up:true},{n:'HDFCBANK',p:'₹1,678.90',c:'+0.50%',up:true},
+  {n:'INFY',p:'₹1,534.20',c:'-1.18%',up:false},{n:'ICICIBANK',p:'₹1,245.60',c:'+0.90%',up:true},
+  {n:'HINDUNILVR',p:'₹2,567.45',c:'+9.30%',up:true},{n:'SBIN',p:'₹789.30',c:'+1.80%',up:true},
+  {n:'BHARTIARTL',p:'₹1,456.70',c:'-0.40%',up:false},{n:'KOTAKBANK',p:'₹1,890.25',c:'+3.60%',up:true},
+  {n:'TCS',p:'₹3,890.75',c:'+1.60%',up:true},{n:'LT',p:'₹3,412.60',c:'+5.70%',up:true},
+  {n:'WIPRO',p:'₹524.30',c:'+0.90%',up:true},{n:'DRREDDY',p:'₹1,234.50',c:'-0.20%',up:false},
+];
+(()=>{const inner=document.getElementById('tickerInner');const d=[...tickerData,...tickerData];
+inner.innerHTML=d.map(t=>`<div class="ticker-item"><span class="ticker-name">${t.n}</span><span class="ticker-price">${t.p}</span><span class="ticker-chg ${t.up?'up':'dn'}">${t.up?'▲':'▼'} ${t.c}</span></div>`).join('');})();
+
+// ORDER BOOK
+function buildOrderBook(){
+  const asks=[[34,3906,23470.22],[19,4417,23470.78],[6,680,23471.16],[29,1215,23470.00],[14,4507,23468.81],[33,3161,23470.37],[39,794,23469.33],[49,3384,23468.51],[29,400,23468.54],[42,3977,23468.29]];
+  const bids=[[23467.91,614,17],[23467.50,2100,24],[23467.00,890,12],[23466.75,1540,19],[23466.25,3200,31],[23465.80,780,9],[23465.50,2890,28],[23465.00,1200,15],[23464.75,4500,42],[23464.00,960,11]];
+  const mx=Math.max(...asks.map(a=>a[1]),...bids.map(b=>b[1]));
+  document.getElementById('askRows').innerHTML=asks.map(([o,q,p])=>`<div class="ob-row"><div class="qty">${o}</div><div class="qty">${q.toLocaleString()}</div><div class="ask">${p.toFixed(2)}</div><div class="ob-depth-bar" style="width:${Math.round(q/mx*100)}%"></div></div>`).join('');
+  document.getElementById('bidRows').innerHTML=bids.map(([p,q,o])=>`<div class="ob-row"><div class="bid">${p.toFixed(2)}</div><div class="qty">${q.toLocaleString()}</div><div class="qty">${o}</div><div class="ob-depth-bar bid-bar" style="width:${Math.round(q/mx*100)}%"></div></div>`).join('');
+}
+buildOrderBook();
+
+// TV SWITCHER
+function switchTV(btn,symbol,interval){
+  document.querySelectorAll('.chart-controls .tf-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tvFrame').src=`https://www.tradingview.com/widgetembed/?frameElementId=tvFrame&symbol=${encodeURIComponent(symbol)}&interval=${interval}&hidesidetoolbar=1&hidetoptoolbar=0&saveimage=0&toolbarbg=0d1410&studies=MASimple%40tv-basicstudies%2CMASimple%40tv-basicstudies&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&showpopupbutton=0&allow_symbol_change=0&calendar=0&hotlist=0&news=0&hideideas=1`;
+}
+
+// FALLBACK CANVAS
+function drawChart(){
+  const canvas=document.getElementById('chartCanvas');if(!canvas)return;
+  const rect=canvas.parentElement.getBoundingClientRect();canvas.width=rect.width;canvas.height=rect.height;
+  const ctx=canvas.getContext('2d');const W=canvas.width,H=canvas.height;
+  const pL=8,pR=60,pT=10,pB=30,cW=W-pL-pR,cH=H-pT-pB;
+  ctx.clearRect(0,0,W,H);
+  const N=60;const candles=[];let price=22700;
+  for(let i=0;i<N;i++){const o=price,ch=(Math.random()-0.44)*80,cl=o+ch,hi=Math.max(o,cl)+Math.random()*40,lo=Math.min(o,cl)-Math.random()*40;candles.push({open:o,high:hi,low:lo,close:cl});price=cl;}
+  const allP=candles.flatMap(c=>[c.high,c.low]);const minP=Math.min(...allP)-50,maxP=Math.max(...allP)+50;
+  const toY=p=>pT+cH-((p-minP)/(maxP-minP))*cH;
+  const toX=i=>pL+(i/(N-1))*cW;
+  for(let i=0;i<=5;i++){const y=pT+(i/5)*cH;ctx.strokeStyle='rgba(255,255,255,0.04)';ctx.lineWidth=1;ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#4a6a4a';ctx.font='9px JetBrains Mono';ctx.textAlign='right';ctx.fillText(Math.round(maxP-(i/5)*(maxP-minP)).toLocaleString(),W-4,y+3);}
+  const ema=[];let ev=candles[0].close;const k=2/21;candles.forEach(c=>{ev=c.close*k+ev*(1-k);ema.push(ev);});
+  ctx.strokeStyle='#f5a742';ctx.lineWidth=1.5;ctx.setLineDash([]);ctx.beginPath();candles.forEach((c,i)=>{const x=toX(i),y=toY(ema[i]);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.stroke();
+  const bw=(cW/N)*0.7;
+  candles.forEach((c,i)=>{const x=toX(i);const up=c.close>=c.open;ctx.strokeStyle=up?'#b5f542':'#f54242';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,toY(c.high));ctx.lineTo(x,toY(c.low));ctx.stroke();const bt=toY(Math.max(c.open,c.close)),bb=toY(Math.min(c.open,c.close));ctx.fillStyle=up?'rgba(181,245,66,0.8)':'rgba(245,66,66,0.8)';ctx.fillRect(x-bw/2,bt,bw,Math.max(1,bb-bt));});
+  const ly=toY(candles[N-1].close);ctx.strokeStyle='rgba(181,245,66,0.5)';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pL,ly);ctx.lineTo(W-pR,ly);ctx.stroke();ctx.setLineDash([]);
+}
+
+function tryFallback(){
+  setTimeout(()=>{
+    try{const d=document.getElementById('tvFrame').contentDocument;if(!d||!d.body||d.body.innerHTML===''){document.getElementById('tvFallback').classList.add('visible');drawChart();}}
+    catch(e){/* cross-origin = TV loaded ok */}
+  },5000);
+}
+
+// GEO
+function drawGeoMap(){
+  const canvas=document.getElementById('geoCanvas');if(!canvas)return;
+  const rect=canvas.parentElement.getBoundingClientRect();canvas.width=rect.width;canvas.height=rect.height;
+  const ctx=canvas.getContext('2d');const W=canvas.width,H=canvas.height;
+  const g=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)/2);g.addColorStop(0,'#0d1f30');g.addColorStop(1,'#050a10');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const r=Math.min(W,H)*0.42,cx=W*0.5,cy=H*0.5;
+  ctx.strokeStyle='rgba(66,217,245,0.1)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();
+  for(let i=1;i<=4;i++){const lr=r*Math.sin(i*Math.PI/5),ly=cy-r*Math.cos(i*Math.PI/5);ctx.beginPath();ctx.arc(cx,ly,lr,0,Math.PI*2);ctx.strokeStyle='rgba(66,217,245,0.04)';ctx.lineWidth=0.5;ctx.stroke();}
+  for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2;ctx.beginPath();ctx.ellipse(cx,cy,r*Math.abs(Math.cos(a)),r,a,0,Math.PI*2);ctx.strokeStyle='rgba(66,217,245,0.04)';ctx.lineWidth=0.5;ctx.stroke();}
+  [[cx+r*.18,cy+r*.05,r*.08,r*.13,.3,'rgba(181,245,66,0.08)'],[cx-r*.06,cy-r*.2,r*.07,r*.08,0,'rgba(66,217,245,0.06)'],[cx-r*.38,cy-r*.05,r*.12,r*.09,0,'rgba(66,217,245,0.06)'],[cx+r*.28,cy-r*.05,r*.1,r*.08,0,'rgba(66,217,245,0.06)'],[cx+r*.07,cy-r*.05,r*.06,r*.06,0,'rgba(66,217,245,0.06)'],[cx-r*.02,cy+r*.18,r*.09,r*.15,0,'rgba(66,217,245,0.06)']].forEach(([x,y,rx,ry,rot,f])=>{ctx.beginPath();ctx.ellipse(x,y,rx,ry,rot,0,Math.PI*2);ctx.fillStyle=f;ctx.fill();ctx.strokeStyle='rgba(66,217,245,0.1)';ctx.lineWidth=0.5;ctx.stroke();});
+  const t=Date.now()/1000;
+  [[cx-r*.02,cy-r*.17,'#f54242',true],[cx+r*.07,cy-r*.02,'#f5a742',false],[cx+r*.18,cy+r*.08,'#b5f542',true],[cx-r*.38,cy+r*.05,'#42d9f5',false],[cx+r*.28,cy+r*.02,'#f5a742',false],[cx-r*.15,cy+r*.25,'#f54242',false]].forEach(([x,y,c,p])=>{
+    if(p){ctx.beginPath();ctx.arc(x,y,10+5*Math.sin(t*2),0,Math.PI*2);ctx.strokeStyle=c+'44';ctx.lineWidth=1;ctx.stroke();}
+    const dg=ctx.createRadialGradient(x,y,0,x,y,6);dg.addColorStop(0,c);dg.addColorStop(1,c+'00');ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=dg;ctx.fill();ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();
+  });
+}
+
+// LIVE SIM
+let nP=23026.80;
+setInterval(()=>{
+  nP+=(Math.random()-0.48)*5;
+  const ch=nP-22501.79,pct=(ch/22501.79*100).toFixed(2),sign=ch>=0?'▲':'▼';
+  document.getElementById('mo-nifty').textContent=nP.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  document.getElementById('mo-nifty-chg').textContent=`${sign} ${Math.abs(ch).toFixed(2)} (${pct}%)`;
+  document.getElementById('mo-nifty-chg').className='index-change'+(ch>=0?'':' dn');
+  document.getElementById('ltp').textContent=(23468+(Math.random()-0.48)*3).toFixed(2);
+},800);
+
+function animateGeo(){drawGeoMap();requestAnimationFrame(animateGeo);}
+window.addEventListener('load',()=>setTimeout(()=>{animateGeo();tryFallback();},200));
+window.addEventListener('resize',drawChart);
+</script>
+</body>
+</html>
